@@ -1,0 +1,11 @@
+# local workspace notes, not part of the project
+CLAUDE.md
+status.md
+
+# build output
+/jitctl
+/dist/
+
+# local state - never commit an audit log or live grant records
+*.jsonl
+requests.json
