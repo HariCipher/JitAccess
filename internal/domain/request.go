@@ -23,11 +23,10 @@ type Request struct {
 	CreatedAt time.Time
 	DecidedAt *time.Time
 	DecidedBy string
-	ExpiresBy *time.Time
+	ExpiresAt *time.Time
 }
 
 func (s State) IsTerminal() bool {
-	// s is the value it was called on
 	switch s {
 	case StateDenied,
 		StateExpired,
