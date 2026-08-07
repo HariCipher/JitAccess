@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrInvalidTransition = errors.New("invalid state transition")
 
 // State is the lifecycle stage of an access request.
 type State string
@@ -31,9 +36,42 @@ func (s State) IsTerminal() bool {
 	case StateDenied,
 		StateExpired,
 		StateRevoked:
-
 		return true
 	default:
 		return false
 	}
+}
+
+func New(id, user, role, reason string, duration time.Duration, now time.Time) *Request {
+	return &Request{
+		ID:        id,
+		State:     StatePending,
+		CreatedAt: now,
+		User:      user,
+		Role:      role,
+		Reason:    reason,
+		Duration:  duration,
+	}
+}
+
+func (r *Request) Approve(by string, now time.Time) error {
+	if r.State != StatePending {
+		return ErrInvalidTransition
+	}
+	r.State = StateApproved
+	r.DecidedBy = by
+	r.DecidedAt = &now
+	expiry := now.Add(r.Duration)
+	r.ExpiresAt = &expiry
+	return nil
+}
+
+func (r *Request) Deny(by string, now time.Time) error {
+	if r.State != StatePending {
+		return ErrInvalidTransition
+	}
+	r.State = StateDenied
+	r.DecidedBy = by
+	r.DecidedAt = &now
+	return nil
 }
