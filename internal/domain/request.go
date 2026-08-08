@@ -29,6 +29,8 @@ type Request struct {
 	DecidedAt *time.Time
 	DecidedBy string
 	ExpiresAt *time.Time
+	ClosedAt  *time.Time
+	ClosedBy  string
 }
 
 func (s State) IsTerminal() bool {
@@ -74,4 +76,30 @@ func (r *Request) Deny(by string, now time.Time) error {
 	r.DecidedBy = by
 	r.DecidedAt = &now
 	return nil
+}
+
+func (r *Request) Revoke(by string, now time.Time) error {
+	if r.State != StateApproved {
+		return ErrInvalidTransition
+	}
+	r.State = StateRevoked
+	r.ClosedAt = &now
+	r.ClosedBy = by
+	return nil
+}
+
+func (r *Request) Expire(now time.Time) error {
+	if r.State != StatePending && r.State != StateApproved {
+		return ErrInvalidTransition
+	}
+	r.State = StateExpired
+	r.ClosedAt = &now
+	return nil
+}
+
+func (r *Request) IsActive(now time.Time) bool {
+	if r.ExpiresAt == nil {
+		return false
+	}
+	return r.State == StateApproved && now.Before(*r.ExpiresAt)
 }
