@@ -118,7 +118,7 @@ These are decisions, and each one is a constraint on the code:
 **Day 1 — 2026-08-06.** Design settled, no code yet. This README is the spec.
 
 **Milestone 1 — the core model**
-- [+] `domain` — the Request type and its state machine
+- [ ] `domain` — the Request type and its state machine
 - [ ] `policy` — role definitions, duration caps, approver rules
 - [ ] `store` — crash-safe persistence
 - [ ] `audit` — the hash-chained log
