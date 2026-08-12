@@ -25,9 +25,32 @@ type Policy struct {
 }
 
 func New(roles []Role) *Policy {
+	m := make(map[string]Role, len(roles))
 
+	for _, r := range roles {
+		m[r.Name] = r
+	}
+
+	return &Policy{roles: m}
 }
 
 func (p *Policy) CheckRequest(role, reason string, d time.Duration) error {
-	// TODO
+	r, exists := p.roles[role]
+	if !exists {
+		return ErrUnknownRole
+	}
+
+	if d <= 0 {
+		return ErrInvalidDuration
+	}
+
+	if d > r.MaxDuration {
+		return ErrDurationTooLong
+	}
+
+	if len(reason) < minReasonLen {
+		return ErrReasonTooShort
+	}
+
+	return nil
 }
