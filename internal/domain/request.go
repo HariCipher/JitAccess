@@ -7,7 +7,6 @@ import (
 
 var ErrInvalidTransition = errors.New("invalid state transition")
 
-// State is the lifecycle stage of an access request.
 type State string
 
 const (

@@ -2,7 +2,9 @@ package policy
 
 import (
 	"errors"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 var (
@@ -48,7 +50,7 @@ func (p *Policy) CheckRequest(role, reason string, d time.Duration) error {
 		return ErrDurationTooLong
 	}
 
-	if len(reason) < minReasonLen {
+	if utf8.RuneCountInString(strings.TrimSpace(reason)) < minReasonLen {
 		return ErrReasonTooShort
 	}
 
