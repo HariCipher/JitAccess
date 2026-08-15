@@ -20,7 +20,7 @@ func TestCheckRequest(t *testing.T) {
 		wantErr  error
 	}{
 		{
-			name:     "unknown role",
+			name:     "unknown role checked before duration",
 			role:     "unknown",
 			reason:   "valid enough reason",
 			duration: -time.Hour,
@@ -62,25 +62,42 @@ func TestCheckRequest(t *testing.T) {
 			wantErr:  nil,
 		},
 		{
-			name:     "reason 14 charecters",
+			name:     "reason 14 characters",
 			role:     "dba",
 			reason:   "12345678901234",
 			duration: time.Hour,
 			wantErr:  ErrReasonTooShort,
 		},
 		{
-			name:     "reason 15 charecters with whitespace",
+			name:     "reason 15 characters, all whitespace",
 			role:     "dba",
 			reason:   "               ",
 			duration: time.Hour,
 			wantErr:  ErrReasonTooShort,
 		},
 		{
-			name:     "reason Unicode",
+			// 16 runes, 48 bytes. Long enough either way.
+			name:     "unicode reason long enough in runes",
 			role:     "dba",
 			reason:   "んにちは世界こんにちは界こんにち",
 			duration: time.Hour,
 			wantErr:  nil,
+		},
+		{
+			// 5 runes but 15 bytes: a byte-counting length check would
+			// wrongly accept this. Only counting runes rejects it.
+			name:     "unicode reason too short in runes but 15 bytes",
+			role:     "dba",
+			reason:   "パスワード",
+			duration: time.Hour,
+			wantErr:  ErrReasonTooShort,
+		},
+		{
+			name:     "second role has its own shorter maximum",
+			role:     "netadmin",
+			reason:   "rotating the core switch config",
+			duration: 31 * time.Minute,
+			wantErr:  ErrDurationTooLong,
 		},
 	}
 
