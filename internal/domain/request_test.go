@@ -63,6 +63,24 @@ func TestDoubleApprove(t *testing.T) {
 	}
 }
 
+func TestDoubleDeny(t *testing.T) {
+	base := time.Date(2026, 8, 6, 10, 0, 0, 0, time.UTC)
+
+	r := New("req-1", "menace", "db-admin", "prod incident", time.Hour, base)
+
+	_ = r.Deny("alice", base)
+	err := r.Deny("bob", base)
+	if !errors.Is(err, ErrInvalidTransition) {
+		t.Errorf("error = %v, want %v", err, ErrInvalidTransition)
+	}
+	if r.State != StateDenied {
+		t.Errorf("State = %q, want %q", r.State, StateDenied)
+	}
+	if r.DecidedBy != "alice" {
+		t.Errorf("DecidedBy = %q, want %q", r.DecidedBy, "alice")
+	}
+}
+
 func TestRevokePendingFails(t *testing.T) {
 	created := time.Date(2026, 8, 8, 10, 0, 0, 0, time.UTC)
 
@@ -204,5 +222,37 @@ func TestRevokeThenIsActive(t *testing.T) {
 	}
 	if r.ClosedBy != "alice" {
 		t.Errorf("ClosedBy = %q, want %q", r.ClosedBy, "alice")
+	}
+}
+
+func TestTerminalStates(t *testing.T) {
+	testterminal := []struct {
+		name  string
+		state State
+	}{
+		{name: "denied", state: StateDenied},
+		{name: "revoked", state: StateRevoked},
+		{name: "expired", state: StateExpired},
+	}
+	for _, tt := range testterminal {
+		t.Run(tt.name, func(t *testing.T) {
+			if !tt.state.IsTerminal() {
+				t.Errorf("IsTerminal() = false, want true for state %q", tt.state)
+			}
+		})
+	}
+}
+
+func TestIsActiveAfterExpiry(t *testing.T) {
+	base := time.Date(2026, 8, 8, 10, 0, 0, 0, time.UTC)
+
+	r := New("req-1", "menace", "db-admin", "prod incident", time.Hour, base)
+	if err := r.Approve("alice", base); err != nil {
+		t.Fatalf("Approve() error = %v, want nil", err)
+	}
+
+	expiry := base.Add(time.Hour)
+	if r.IsActive(expiry) {
+		t.Error("IsActive = true after expiry, want false")
 	}
 }
