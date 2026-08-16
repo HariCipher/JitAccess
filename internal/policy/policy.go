@@ -12,6 +12,8 @@ var (
 	ErrDurationTooLong = errors.New("duration exceeds role maximum")
 	ErrInvalidDuration = errors.New("duration must be positive")
 	ErrReasonTooShort  = errors.New("reason too short")
+	ErrSelfApproval    = errors.New("self-approval is not allowed")
+	ErrNotAnApprover   = errors.New("not an approver for this role")
 )
 
 const minReasonLen = 15
@@ -55,4 +57,24 @@ func (p *Policy) CheckRequest(role, reason string, d time.Duration) error {
 	}
 
 	return nil
+}
+
+func (p *Policy) CheckApproval(role, requester, approver string) error {
+	r, exists := p.roles[role]
+	if !exists {
+		return ErrUnknownRole
+	}
+
+	if requester == approver {
+		return ErrSelfApproval
+
+	}
+
+	for _, a := range r.Approvers {
+		if a == approver {
+			return nil
+		}
+	}
+
+	return ErrNotAnApprover
 }

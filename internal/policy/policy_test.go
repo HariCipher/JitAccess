@@ -111,3 +111,56 @@ func TestCheckRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckApproval(t *testing.T) {
+	p := New([]Role{
+		{Name: "dba", MaxDuration: 4 * time.Hour, Approvers: []string{"alice", "bob"}},
+	})
+
+	tests := []struct {
+		name      string
+		role      string
+		requester string
+		approver  string
+		wantErr   error
+	}{
+		{
+			name:      "unknown role",
+			role:      "unknown",
+			requester: "alice",
+			approver:  "bob",
+			wantErr:   ErrUnknownRole,
+		},
+		{
+			name:      "self approval",
+			role:      "dba",
+			requester: "alice",
+			approver:  "alice",
+			wantErr:   ErrSelfApproval,
+		},
+		{
+			name:      "not an approver",
+			role:      "dba",
+			requester: "charlie",
+			approver:  "david",
+			wantErr:   ErrNotAnApprover,
+		},
+		{
+			name:      "valid approval",
+			role:      "dba",
+			requester: "charlie",
+			approver:  "alice",
+			wantErr:   nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := p.CheckApproval(tt.role, tt.requester, tt.approver)
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("got %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
