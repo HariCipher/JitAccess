@@ -2,6 +2,7 @@ package policy
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,9 +15,12 @@ var (
 	ErrReasonTooShort  = errors.New("reason too short")
 	ErrSelfApproval    = errors.New("self-approval is not allowed")
 	ErrNotAnApprover   = errors.New("not an approver for this role")
+	ErrInvalidIdentity = errors.New("invalid identity")
 )
 
 const minReasonLen = 15
+
+var identityRegex = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
 type Role struct {
 	Name        string
@@ -61,13 +65,19 @@ func (p *Policy) CheckRequest(role, reason string, d time.Duration) error {
 
 func (p *Policy) CheckApproval(role, requester, approver string) error {
 	r, exists := p.roles[role]
+	if !isValidIdentity(requester) {
+		return ErrInvalidIdentity
+	}
+
+	if !isValidIdentity(approver) {
+		return ErrInvalidIdentity
+	}
 	if !exists {
 		return ErrUnknownRole
 	}
 
 	if requester == approver {
 		return ErrSelfApproval
-
 	}
 
 	for _, a := range r.Approvers {
@@ -77,4 +87,8 @@ func (p *Policy) CheckApproval(role, requester, approver string) error {
 	}
 
 	return ErrNotAnApprover
+}
+
+func isValidIdentity(identity string) bool {
+	return identityRegex.MatchString(identity)
 }

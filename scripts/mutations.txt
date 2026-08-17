@@ -1,0 +1,43 @@
+# Mutations: bugs that could plausibly be written, and that the tests must catch.
+#
+# Format:   file :: sed expression :: description
+#
+# Fields split on "::", so sed expressions may use / and | freely.
+# Prefer a function-scoped address (/func .* Approve/,/^}/) over a bare
+# substitution — the same line of code often appears in several methods, and
+# an unscoped expression mutates all of them at once, which tests nothing in
+# particular.
+
+# ---- internal/domain: the state machine ----
+
+internal/domain/request.go :: /) Approve(/,/^}/ s/r.State != StatePending/false/ :: Approve accepts a request in any state (double-approve, approve-after-revoke)
+internal/domain/request.go :: /) Deny(/,/^}/ s/r.State != StatePending/false/ :: Deny accepts a request in any state
+internal/domain/request.go :: /) Revoke(/,/^}/ s/r.State != StateApproved/false/ :: Revoke accepts a request that was never approved
+internal/domain/request.go :: /) Expire(/,/^}/ s/r.State != StatePending \&\& r.State != StateApproved/false/ :: Expire re-closes an already-terminal request, overwriting how it ended
+internal/domain/request.go :: /) Approve(/,/^}/ s/now.Add(r.Duration)/now/ :: approved grant expires immediately instead of after Duration
+internal/domain/request.go :: /) Approve(/,/^}/ s/now.Add(r.Duration)/now.Add(r.Duration * 2)/ :: approved grant lasts twice as long as requested
+internal/domain/request.go :: /) Deny(/,/^}/ s/r.DecidedAt = \&now/&; expiry := now.Add(r.Duration); r.ExpiresAt = \&expiry/ :: Deny writes a phantom grant window (the 2026-08-08 copy-paste bug, returning)
+internal/domain/request.go :: /) Approve(/,/^}/ s/r.DecidedBy = by/_ = by/ :: Approve does not record who approved, leaving the audit trail anonymous
+internal/domain/request.go :: /) Revoke(/,/^}/ s/r.ClosedBy = by/_ = by/ :: Revoke does not record who cut access off
+internal/domain/request.go :: /func (s State) IsTerminal/,/^}/ s/return true/return false/ :: no state is terminal, so closed requests can be reopened
+internal/domain/request.go :: s/now.Before(\*r.ExpiresAt)/!now.After(*r.ExpiresAt)/ :: IsActive counts the exact expiry instant as still-active (off-by-one granting extra privilege)
+internal/domain/request.go :: s/r.State == StateApproved \&\& // :: IsActive ignores state, so a revoked request still reads as active
+
+# ---- internal/policy: the rules ----
+
+internal/policy/policy.go :: s/strings.TrimSpace(reason)/reason/; /"strings"/d :: reason length counts whitespace, so "   " passes as a justification
+internal/policy/policy.go :: s/< minReasonLen/<= minReasonLen/ :: reason one character shorter than the minimum is accepted
+internal/policy/policy.go :: s/utf8.RuneCountInString/len/; \|"unicode/utf8"|d :: reason measured in bytes, so a 5-character non-ASCII reason passes a 15-character minimum
+internal/policy/policy.go :: s/if d > r.MaxDuration/if d >= r.MaxDuration/ :: a duration exactly at the role maximum is rejected
+internal/policy/policy.go :: s/if d > r.MaxDuration {/if d > r.MaxDuration \&\& false {/ :: the role duration cap is not enforced at all
+internal/policy/policy.go :: s/if d <= 0/if d < 0/ :: a zero-length grant is accepted
+internal/policy/policy.go :: s/return ErrUnknownRole/return nil/ :: any role name is accepted, including one with no definition
+internal/policy/policy.go :: s/return ErrReasonTooShort/return nil/ :: the reason requirement is not enforced at all
+
+# ---- internal/policy: separation of duties ----
+
+internal/policy/policy.go :: /) CheckApproval(/,/^}/ s/return ErrSelfApproval/return nil/ :: self-approval is permitted
+internal/policy/policy.go :: /) CheckApproval(/,/^}/ s/if requester == approver {/if false {/ :: the self-approval check is skipped entirely
+internal/policy/policy.go :: /) CheckApproval(/,/^}/ s/return ErrNotAnApprover/return nil/ :: anyone may approve, approver list ignored
+internal/policy/policy.go :: /) CheckApproval(/,/^}/ s/return ErrUnknownRole/return nil/ :: approval accepted for a role that has no definition
+internal/policy/policy.go :: /) CheckApproval(/,/^}/ s/if a == approver/if a == requester/ :: approver list checked against the requester instead of the approver

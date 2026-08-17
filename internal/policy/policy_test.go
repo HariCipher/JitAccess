@@ -152,6 +152,41 @@ func TestCheckApproval(t *testing.T) {
 			approver:  "alice",
 			wantErr:   nil,
 		},
+		{
+			name:      "invalid identity",
+			role:      "dba",
+			requester: "Alice",
+			approver:  "alice",
+			wantErr:   ErrInvalidIdentity,
+		},
+		{
+			name:      "invalid identity",
+			role:      "dba",
+			requester: "alice",
+			approver:  "ALICE",
+			wantErr:   ErrInvalidIdentity,
+		},
+		{
+			name:      "invalid identity",
+			role:      "dba",
+			requester: "alice ",
+			approver:  "alice",
+			wantErr:   ErrInvalidIdentity,
+		},
+		{
+			name:      "invalid identity",
+			role:      "dba",
+			requester: "",
+			approver:  "alice",
+			wantErr:   ErrInvalidIdentity,
+		},
+		{
+			name:      "invalid identity checked before role",
+			role:      "unknown",
+			requester: "Alice",
+			approver:  "alice",
+			wantErr:   ErrInvalidIdentity,
+		},
 	}
 
 	for _, tt := range tests {
