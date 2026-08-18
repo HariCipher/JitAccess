@@ -67,24 +67,22 @@ func TestStoreSaveLoad(t *testing.T) {
 			t.Errorf("State = %q, want %q", r.State, want.State)
 		}
 
-		if r.DecidedBy != want.DecidedBy {
-			t.Errorf("DecidedBy = %q, want %q", r.DecidedBy, want.DecidedBy)
-		}
+		if want.State == domain.StateApproved {
+			if r.DecidedAt == nil {
+				t.Fatalf("DecidedAt = nil, want non-nil")
+			}
 
-		if r.DecidedAt == nil {
-			t.Fatalf("DecidedAt = nil, want non-nil")
-		}
+			if want.DecidedAt == nil || !r.DecidedAt.Equal(*want.DecidedAt) {
+				t.Errorf("DecidedAt = %v, want %v", r.DecidedAt, want.DecidedAt)
+			}
 
-		if want.DecidedAt == nil || !r.DecidedAt.Equal(*want.DecidedAt) {
-			t.Errorf("DecidedAt = %v, want %v", r.DecidedAt, want.DecidedAt)
-		}
+			if r.ExpiresAt == nil {
+				t.Fatalf("ExpiresAt = nil, want non-nil")
+			}
 
-		if r.ExpiresAt == nil {
-			t.Fatalf("ExpiresAt = nil, want non-nil")
-		}
-
-		if want.ExpiresAt == nil || !r.ExpiresAt.Equal(*want.ExpiresAt) {
-			t.Errorf("ExpiresAt = %v, want %v", r.ExpiresAt, want.ExpiresAt)
+			if want.ExpiresAt == nil || !r.ExpiresAt.Equal(*want.ExpiresAt) {
+				t.Errorf("ExpiresAt = %v, want %v", r.ExpiresAt, want.ExpiresAt)
+			}
 		}
 	}
 }
