@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -9,14 +10,9 @@ import (
 )
 
 func TestStoreSaveLoad(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "store_test_*.json")
-	if err != nil {
-		t.Fatalf("CreateTemp() error = %v, want nil", err)
-	}
-	tmpFile.Close()
-	defer os.Remove(tmpFile.Name())
+	path := filepath.Join(t.TempDir(), "requests.json")
 
-	store := New(tmpFile.Name())
+	store := New(path)
 
 	base := time.Date(2026, 8, 6, 10, 0, 0, 0, time.UTC)
 
@@ -67,6 +63,10 @@ func TestStoreSaveLoad(t *testing.T) {
 			t.Errorf("State = %q, want %q", r.State, want.State)
 		}
 
+		if !r.CreatedAt.Equal(want.CreatedAt) {
+			t.Errorf("CreatedAt = %v, want %v", r.CreatedAt, want.CreatedAt)
+		}
+
 		if want.State == domain.StateApproved {
 			if r.DecidedAt == nil {
 				t.Fatalf("DecidedAt = nil, want non-nil")
@@ -88,7 +88,7 @@ func TestStoreSaveLoad(t *testing.T) {
 }
 
 func TestStoreLoadMissing(t *testing.T) {
-	store := New("/tmp/jitaccess-file-that-does-not-exist.json")
+	store := New(filepath.Join(t.TempDir(), "does-not-exist.json"))
 
 	requests, err := store.Load()
 
@@ -102,25 +102,114 @@ func TestStoreLoadMissing(t *testing.T) {
 }
 
 func TestStoreLoadInvalidJSON(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "store_invalid_*.json")
-	if err != nil {
-		t.Fatalf("CreateTemp() error = %v", err)
-	}
-	defer os.Remove(tmpFile.Name())
+	path := filepath.Join(t.TempDir(), "requests.json")
 
-	if _, err := tmpFile.WriteString("this is not json"); err != nil {
-		t.Fatalf("WriteString() error = %v", err)
+	if err := os.WriteFile(path, []byte("this is not json"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	if err := tmpFile.Close(); err != nil {
-		t.Fatalf("Close() error = %v", err)
-	}
+	store := New(path)
 
-	store := New(tmpFile.Name())
-
-	_, err = store.Load()
+	_, err := store.Load()
 
 	if err == nil {
 		t.Error("Load() error = nil, want error")
+	}
+}
+
+// A second Save must replace the file, not append to it or leave the old
+// records behind. A revoked grant that survives a Save is a live grant.
+func TestStoreSaveOverwrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "requests.json")
+
+	store := New(path)
+
+	base := time.Date(2026, 8, 6, 10, 0, 0, 0, time.UTC)
+
+	first := []domain.Request{
+		*domain.New("req-1", "alice", "dba", "prod incident", time.Hour, base),
+		*domain.New("req-2", "bob", "netadmin", "network issue", time.Hour, base),
+	}
+
+	if err := store.Save(first); err != nil {
+		t.Fatalf("Save() error = %v, want nil", err)
+	}
+
+	second := []domain.Request{
+		*domain.New("req-3", "carol", "dba", "index rebuild", time.Hour, base),
+	}
+
+	if err := store.Save(second); err != nil {
+		t.Fatalf("Save() error = %v, want nil", err)
+	}
+
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v, want nil", err)
+	}
+
+	if len(loaded) != 1 {
+		t.Fatalf("len(loaded) = %d, want 1", len(loaded))
+	}
+
+	if loaded[0].ID != "req-3" {
+		t.Errorf("loaded[0].ID = %q, want %q", loaded[0].ID, "req-3")
+	}
+}
+
+// The temp file used for the atomic write must never be left behind. A stale
+// .tmp full of grant records is an unnoticed copy of privileged state.
+func TestStoreSaveLeavesNoTempFile(t *testing.T) {
+	dir := t.TempDir()
+
+	store := New(filepath.Join(dir, "requests.json"))
+
+	base := time.Date(2026, 8, 6, 10, 0, 0, 0, time.UTC)
+
+	requests := []domain.Request{
+		*domain.New("req-1", "alice", "dba", "prod incident", time.Hour, base),
+	}
+
+	if err := store.Save(requests); err != nil {
+		t.Fatalf("Save() error = %v, want nil", err)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir() error = %v, want nil", err)
+	}
+
+	if len(entries) != 1 {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("dir contains %v, want only requests.json", names)
+	}
+
+	if entries[0].Name() != "requests.json" {
+		t.Errorf("entries[0] = %q, want %q", entries[0].Name(), "requests.json")
+	}
+}
+
+// Save must not fail on a store file that does not exist yet: the first run of
+// the broker has no file, and a broker that cannot write its first grant is
+// no broker at all.
+func TestStoreSaveEmpty(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "requests.json")
+
+	store := New(path)
+
+	if err := store.Save([]domain.Request{}); err != nil {
+		t.Fatalf("Save() error = %v, want nil", err)
+	}
+
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v, want nil", err)
+	}
+
+	if len(loaded) != 0 {
+		t.Errorf("len(loaded) = %d, want 0", len(loaded))
 	}
 }

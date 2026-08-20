@@ -38,11 +38,31 @@ func (s *Store) Save(requests []domain.Request) error {
 		return err
 	}
 
+	// Force the contents to disk before the rename. os.Rename is atomic in the
+	// namespace, not in the data: without this the rename can land while the
+	// bytes are still in page cache, and a crash leaves a file that exists but
+	// is empty. Every live grant would vanish.
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+
 	if err := tmp.Close(); err != nil {
 		return err
 	}
 
-	return os.Rename(tmpName, s.path)
+	if err := os.Rename(tmpName, s.path); err != nil {
+		return err
+	}
+
+	// Fsync the directory so the rename entry itself survives a crash.
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+
+	return d.Sync()
 }
 
 func (s *Store) Load() ([]domain.Request, error) {
