@@ -46,8 +46,6 @@ func main() {
 	var err error
 
 	switch os.Args[1] {
-	case "help", "-h", "--help":
-		err = runHelp(args)
 	case "request":
 		err = runRequest(args)
 	case "approve":
@@ -62,14 +60,13 @@ func main() {
 		err = runVerify(args)
 	case "reap":
 		err = runReap(args)
+	case "help", "-h", "--help":
+		err = runHelp(args)
 	default:
 		fmt.Fprintf(os.Stderr, "jitctl: unknown command %q\n\n%s", os.Args[1], usage)
 		os.Exit(2)
 	}
 
-	// A user who typed -h got what they asked for. Exiting 1 on that would
-	// tell them they made a mistake, and would fail any script that pipes
-	// help output somewhere.
 	if errors.Is(err, errHelpRequested) {
 		return
 	}
