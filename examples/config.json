@@ -1,0 +1,16 @@
+{
+  "roles": [
+    {
+      "name": "dba",
+      "group": "jit-dba",
+      "max_duration": "4h",
+      "approvers": ["alice", "bob"]
+    },
+    {
+      "name": "netadmin",
+      "group": "jit-netadmin",
+      "max_duration": "30m",
+      "approvers": ["alice"]
+    }
+  ]
+}

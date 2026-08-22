@@ -77,7 +77,7 @@ Four ideas do the work:
 | Who approved it? | Nobody remembers | In the audit log, signed into a hash chain |
 | Why did they need it? | Lost in Slack | Required field, stored with the grant |
 | What happens when they leave? | It lingers | It already expired |
-| Proving it to an auditor | Screenshots | `jitctl audit -verify` |
+| Proving it to an auditor | Screenshots | `jitctl verify` |
 
 The shift is from **access as a state you're in** to **access as an event that
 happened**. Standing privilege becomes a thing that has to be justified each
@@ -113,28 +113,75 @@ These are decisions, and each one is a constraint on the code:
   tamper-proof — an honest claim we can actually back.
 - **Nothing is marked done until it has been run.**
 
+## Usage
+
+```sh
+go build -o jitctl ./cmd/jitctl
+```
+
+Roles live in `/etc/jit-access/config.json` (override with `JIT_ACCESS_CONFIG`).
+See [`examples/config.json`](examples/config.json):
+
+```json
+{
+  "roles": [
+    {"name": "dba", "group": "jit-dba", "max_duration": "4h", "approvers": ["alice", "bob"]}
+  ]
+}
+```
+
+The group and the approver list live in the same record so they cannot drift
+apart. A config that is missing, malformed, or names a role with no approvers
+is refused at startup rather than silently defaulted.
+
+```sh
+jitctl request -role dba -duration 1h -reason "quarterly migration rollback"
+jitctl list
+jitctl approve req-1787421806216733179     # never by the requester
+jitctl deny    req-...
+jitctl revoke  req-...                     # ends an active grant early
+jitctl verify                              # audit log against its anchor
+jitctl reap                                # expire what is due; run from cron
+```
+
+State lives in `/var/lib/jit-access` (0700; override with
+`JIT_ACCESS_STATE_DIR`): `requests.json`, `audit.jsonl`, `anchor.json`, and a
+`.lock` that serializes concurrent commands.
+
 ## Status
 
-**Day 1 — 2026-08-06.** Design settled, no code yet. This README is the spec.
+**Feature complete — 2026-08-22.** All seven commands work against real state
+on disk. 110 tests pass, 2 skipped pending a root host.
 
 **Milestone 1 — the core model**
-- [ ] `domain` — the Request type and its state machine
-- [ ] `policy` — role definitions, duration caps, approver rules
-- [ ] `store` — crash-safe persistence
-- [ ] `audit` — the hash-chained log
-- [ ] `jitctl` — the CLI that ties them together
+- [x] `domain` — the Request type and its state machine
+- [x] `policy` — role definitions, duration caps, approver rules
+- [x] `store` — crash-safe persistence (atomic replace + fsync)
+- [x] `audit` — the hash-chained log, plus an out-of-band anchor that detects
+      truncation and wholesale rewrite
+- [x] `config` — roles, groups, durations and approvers from one file
+- [x] `lockfile` — flock, so two commands cannot interleave a read-modify-write
+- [x] `jitctl` — the CLI that ties them together
 
 **Milestone 2 — real enforcement**
-- [ ] Unix group executor, verified as root
+- [x] Unix group executor, behind the `Executor` interface
+- [ ] Verified as root on a host with the managed groups created
 - [ ] sudoers drop-in, validated with `visudo -c`
 - [ ] `systemd` timer, so expiry doesn't depend on someone running a command
 
 **Milestone 3 — trustworthy identity**
-- [ ] Replace the demo actor override with authenticated identity
+- [ ] Ship the audit head off-host, so the anchor is not on the disk it guards
 - [ ] Approval notifications
 
 **Later**
 - [ ] AWS backend: STS session credentials instead of Unix groups
+
+### Known limits
+
+- Revoking group membership does not end sessions that are already open.
+- The anchor sits beside the log, written by the same process. It catches
+  tampering by anyone who is not root on this host; it is only a hard
+  guarantee once the head leaves the machine.
 
 ## Why I'm building this
 

@@ -112,9 +112,6 @@ func Open(path string) (*Log, error) {
 	return l, nil
 }
 
-// Append writes the entry to disk before adding it to memory. If the write
-// fails the Log is left exactly as it was, so a caller can retry without
-// creating a gap in the chain.
 func (l *Log) Append(action, actor, requestID string, now time.Time) error {
 	e := Audit{
 		ID:        len(l.entries) + 1,
@@ -136,9 +133,6 @@ func (l *Log) Append(action, actor, requestID string, now time.Time) error {
 	return nil
 }
 
-// writeEntry appends one JSON line. O_APPEND only, never a rewrite: the file is
-// opened for append, the line is written in a single call, and fsynced before
-// the entry is allowed to count as recorded.
 func (l *Log) writeEntry(e Audit) error {
 	if l.path == "" {
 		return nil
@@ -173,7 +167,6 @@ func (l *Log) Len() int {
 	return len(l.entries)
 }
 
-// Head is the hash the next entry will link to.
 func (l *Log) Head() string {
 	if len(l.entries) == 0 {
 		return GenesisHash
@@ -181,16 +174,12 @@ func (l *Log) Head() string {
 	return l.entries[len(l.entries)-1].Hash
 }
 
-// Entries returns a copy. Handing out the backing slice would let a caller
-// rewrite the log through the aliased array.
 func (l *Log) Entries() []Audit {
 	out := make([]Audit, len(l.entries))
 	copy(out, l.entries)
 	return out
 }
 
-// Verify checks the chain is internally consistent. It cannot detect entries
-// removed from the end: that requires an Anchor.
 func (l *Log) Verify() error {
 	prev := GenesisHash
 
@@ -213,8 +202,6 @@ func (l *Log) Verify() error {
 	return nil
 }
 
-// Anchor is the out-of-band record of where the log ended. Without it, lopping
-// entries off the end leaves a shorter chain that still verifies perfectly.
 type Anchor struct {
 	Count int    `json:"count"`
 	Head  string `json:"head"`
@@ -224,17 +211,11 @@ func (l *Log) Anchor() Anchor {
 	return Anchor{Count: len(l.entries), Head: l.Head()}
 }
 
-// VerifyAgainst checks the chain and then checks it still ends where the anchor
-// says it ended. A wholesale rewrite recomputes every hash and passes Verify;
-// only the head comparison catches it.
 func (l *Log) VerifyAgainst(a Anchor) error {
 	if err := l.Verify(); err != nil {
 		return err
 	}
 
-	// A log longer than the anchor means the anchor write lagged behind a
-	// successful append. A log shorter means entries are gone. They are not
-	// the same event and must not report the same error.
 	switch {
 	case len(l.entries) < a.Count:
 		return fmt.Errorf("audit: %w: have %d entries, anchor recorded %d", ErrTruncated, len(l.entries), a.Count)
@@ -249,8 +230,6 @@ func (l *Log) VerifyAgainst(a Anchor) error {
 	return nil
 }
 
-// SaveAnchor replaces the anchor file atomically. The anchor is a pointer, not
-// a record, so unlike the log it is rewritten rather than appended.
 func SaveAnchor(path string, a Anchor) error {
 	data, err := json.Marshal(a)
 	if err != nil {
@@ -295,8 +274,6 @@ func SaveAnchor(path string, a Anchor) error {
 	return d.Sync()
 }
 
-// LoadAnchor returns the genesis anchor if no anchor file exists yet, so a
-// first run is not mistaken for a log that lost every entry.
 func LoadAnchor(path string) (Anchor, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

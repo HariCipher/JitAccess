@@ -10,3 +10,6 @@ plan.md
 # local state - never commit an audit log or live grant records
 *.jsonl
 requests.json
+anchor.json
+/test-state/
+.lock
