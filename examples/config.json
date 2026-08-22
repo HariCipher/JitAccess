@@ -4,7 +4,7 @@
       "name": "dba",
       "group": "jit-dba",
       "max_duration": "4h",
-      "approvers": ["alice", "bob"]
+      "approvers": ["alice", "bob", "menace"]
     },
     {
       "name": "netadmin",

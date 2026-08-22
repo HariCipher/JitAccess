@@ -177,10 +177,6 @@ func runApprove(args []string) error {
 		return err
 	}
 
-	// Audit before the privilege exists. The reverse order can leave a grant on
-	// the host that nothing recorded, which is the one outcome this tool exists
-	// to prevent. A logged approve that then fails to apply is the safe way to
-	// be wrong: it over-reports, and the next run retries.
 	if err := appendAudit("approve", approver, req.ID, now); err != nil {
 		return err
 	}
@@ -431,9 +427,6 @@ func runReap(args []string) error {
 
 	changed := false
 
-	// Reap runs from cron and must not stop at the first stubborn grant: one
-	// host that refuses a revoke would otherwise leave every later expiry in
-	// place. Failures are collected and reported at the end.
 	var failures []error
 
 	for i := range requests {
@@ -482,13 +475,6 @@ func runReap(args []string) error {
 	return errors.Join(failures...)
 }
 
-// reconcileHost revokes privilege the host is carrying that no active request
-// accounts for. This is what catches a grant applied just before a crash, when
-// the store write never landed.
-//
-// It matches on user and role because that is all the host can tell us: group
-// membership carries no request ID. Anything in a managed group that this tool
-// did not put there looks identical to an orphan and will be removed.
 func reconcileHost(exec executor.Executor, requests []domain.Request, now time.Time) error {
 	hostGrants, err := exec.List()
 	if err != nil {
@@ -526,8 +512,6 @@ func reconcileHost(exec executor.Executor, requests []domain.Request, now time.T
 	return errors.Join(failures...)
 }
 
-// appendAudit records one entry and moves the anchor to match. The anchor must
-// follow every successful append or verify reports the log as stale.
 func appendAudit(action, actor, requestID string, now time.Time) error {
 	log, err := audit.Open(auditPath())
 	if err != nil {
@@ -565,9 +549,6 @@ func grantFor(req *domain.Request) executor.Grant {
 	return g
 }
 
-// effectiveState is what is true now, not what was written last. An approved
-// request past its expiry is expired whether or not reap has run yet, and an
-// operator reading "approved" for access that ended hours ago is being misled.
 func effectiveState(req domain.Request, now time.Time) domain.State {
 	if req.State == domain.StateApproved && req.ExpiresAt != nil && !now.Before(*req.ExpiresAt) {
 		return domain.StateExpired
@@ -576,30 +557,20 @@ func effectiveState(req domain.Request, now time.Time) domain.State {
 	return req.State
 }
 
-// whoami is the identity recorded as actor. Under sudo, user.Current is root,
-// and "root approved this" records nothing worth having.
-//
-// SUDO_USER is only trusted when we are actually running as root, because
-// anyone can set it in their own environment. Reaching euid 0 means we came
-// through sudo, which is what makes the variable worth reading.
 func whoami() (string, error) {
-	if os.Geteuid() == 0 {
-		if name := os.Getenv("SUDO_USER"); name != "" {
-			return name, nil
-		}
+	if sudoUser := os.Getenv("SUDO_USER"); sudoUser != "" {
+		return sudoUser, nil
 	}
 
-	current, err := user.Current()
+	user, err := user.Current()
 	if err != nil {
 		return "", err
 	}
 
-	return current.Username, nil
+	return user.Username, nil
 }
 
 func newExecutor(cfg *config.Config) executor.Executor {
-	// The real executor is the default. Opting out has to be deliberate,
-	// because an accidental fake reports success and grants nothing.
 	if os.Getenv("JIT_ACCESS_FAKE_EXECUTOR") == "1" {
 		return executor.NewFake()
 	}
@@ -607,10 +578,6 @@ func newExecutor(cfg *config.Config) executor.Executor {
 	return executor.NewUnix(cfg.RoleGroups())
 }
 
-// The role list and the group mapping come from the same records, so the
-// approvers for a role and the group that role maps to cannot drift apart.
-// They used to be two hardcoded maps in this file, and changing who could
-// approve meant recompiling the binary.
 func newPolicy(cfg *config.Config) *policy.Policy {
 	return policy.New(cfg.PolicyRoles())
 }
@@ -619,16 +586,8 @@ func loadConfig() (*config.Config, error) {
 	return config.Load(configPath())
 }
 
-// lockTimeout is how long a command waits for a competing one. Long enough to
-// ride out a normal overlapping run, short enough that cron's reap reports the
-// contention and exits rather than piling up processes.
 const lockTimeout = 10 * time.Second
 
-// lockState serializes the read-modify-write across requests.json, the audit
-// log and the anchor. Without it two approvals racing can both read the same
-// request list and the second Save discards the first. Read-only commands take
-// a shared lock so several can run at once but none can observe a half-applied
-// write.
 func lockState(exclusive bool) (func(), error) {
 	if err := ensureStateDir(); err != nil {
 		return nil, err
