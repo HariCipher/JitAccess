@@ -142,7 +142,13 @@ jitctl deny    req-...
 jitctl revoke  req-...                     # ends an active grant early
 jitctl verify                              # audit log against its anchor
 jitctl reap                                # expire what is due; run from cron
+jitctl help                                # the manual: model, files, config
+jitctl help reap                           # long form for any one command
 ```
+
+`jitctl help` explains the model, every command, where state lives, the config
+format and the exit codes. Every subcommand also takes `-h`, which prints the
+same page plus its real flags.
 
 State lives in `/var/lib/jit-access` (0700; override with
 `JIT_ACCESS_STATE_DIR`): `requests.json`, `audit.jsonl`, `anchor.json`, and a
@@ -150,8 +156,8 @@ State lives in `/var/lib/jit-access` (0700; override with
 
 ## Status
 
-**Feature complete — 2026-08-22.** All seven commands work against real state
-on disk. 110 tests pass, 2 skipped pending a root host.
+**Feature complete — 2026-08-23.** All commands work against real state on
+disk, and the privilege path is verified as root against real Unix groups.
 
 **Milestone 1 — the core model**
 - [x] `domain` — the Request type and its state machine
@@ -165,7 +171,7 @@ on disk. 110 tests pass, 2 skipped pending a root host.
 
 **Milestone 2 — real enforcement**
 - [x] Unix group executor, behind the `Executor` interface
-- [ ] Verified as root on a host with the managed groups created
+- [x] Verified as root: real grant, real revoke, real expiry via `reap`
 - [ ] sudoers drop-in, validated with `visudo -c`
 - [ ] `systemd` timer, so expiry doesn't depend on someone running a command
 

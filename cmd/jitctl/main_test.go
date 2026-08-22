@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -131,5 +132,44 @@ func TestStateDirRespectsEnv(t *testing.T) {
 
 	if got := stateDir(); got != defaultStateDir {
 		t.Errorf("stateDir() = %q, want %q", got, defaultStateDir)
+	}
+}
+
+// A subcommand that main dispatches but the manual never mentions is a
+// subcommand nobody can discover. This fails the moment the two lists drift.
+func TestEveryDispatchedCommandIsDocumented(t *testing.T) {
+	dispatched := []string{"request", "approve", "deny", "revoke", "list", "verify", "reap", "help"}
+
+	documented := make(map[string]bool, len(commands))
+	for _, c := range commands {
+		documented[c.name] = true
+	}
+
+	for _, name := range dispatched {
+		if !documented[name] {
+			t.Errorf("command %q is dispatched in main but has no manual entry", name)
+		}
+	}
+
+	if len(commands) != len(dispatched) {
+		t.Errorf("manual documents %d commands, main dispatches %d", len(commands), len(dispatched))
+	}
+}
+
+func TestEveryManualEntryIsComplete(t *testing.T) {
+	for _, c := range commands {
+		if c.summary == "" || c.usage == "" || c.detail == "" {
+			t.Errorf("manual entry %q is missing a summary, usage or detail", c.name)
+		}
+
+		if !strings.HasPrefix(c.usage, "jitctl "+c.name) {
+			t.Errorf("manual entry %q usage line = %q, want it to start with %q", c.name, c.usage, "jitctl "+c.name)
+		}
+	}
+}
+
+func TestHelpRefusesUnknownTopic(t *testing.T) {
+	if err := printCommand("frobnicate"); err == nil {
+		t.Error("printCommand() error = nil for an unknown topic, want error")
 	}
 }

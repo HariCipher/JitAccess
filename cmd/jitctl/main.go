@@ -30,6 +30,9 @@ commands:
   list      show requests and their state
   verify    check the audit log against its anchor
   reap      expire and revoke grants whose time is up
+  help      the full manual, or "jitctl help <command>"
+
+run "jitctl help" for what this tool does and where it keeps things.
 `
 
 func main() {
@@ -43,6 +46,8 @@ func main() {
 	var err error
 
 	switch os.Args[1] {
+	case "help", "-h", "--help":
+		err = runHelp(args)
 	case "request":
 		err = runRequest(args)
 	case "approve":
@@ -62,6 +67,13 @@ func main() {
 		os.Exit(2)
 	}
 
+	// A user who typed -h got what they asked for. Exiting 1 on that would
+	// tell them they made a mistake, and would fail any script that pipes
+	// help output somewhere.
+	if errors.Is(err, errHelpRequested) {
+		return
+	}
+
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "jitctl:", err)
 		os.Exit(1)
@@ -75,7 +87,7 @@ func runRequest(args []string) error {
 	duration := fs.Duration("duration", 0, "how long access is needed")
 	reason := fs.String("reason", "", "reason for the request")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -133,7 +145,7 @@ func runRequest(args []string) error {
 func runApprove(args []string) error {
 	fs := flag.NewFlagSet("approve", flag.ContinueOnError)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -197,7 +209,7 @@ func runApprove(args []string) error {
 func runDeny(args []string) error {
 	fs := flag.NewFlagSet("deny", flag.ContinueOnError)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -257,7 +269,7 @@ func runDeny(args []string) error {
 func runRevoke(args []string) error {
 	fs := flag.NewFlagSet("revoke", flag.ContinueOnError)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -326,7 +338,7 @@ func runRevoke(args []string) error {
 func runList(args []string) error {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -368,7 +380,7 @@ func runList(args []string) error {
 func runVerify(args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -402,7 +414,7 @@ func runReap(args []string) error {
 
 	reconcile := fs.Bool("reconcile", false, "also revoke host grants that no request accounts for")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 
