@@ -203,6 +203,3 @@ here to actually understand:
 - Building a record that stays trustworthy when the person holding the pen has
   a motive to edit it
 
-## License
-
-MIT
