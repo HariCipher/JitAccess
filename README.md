@@ -4,9 +4,6 @@
 access broker for Linux hosts: you request elevated access with a reason,
 someone else approves it, and it removes itself when the window closes.
 
-> 🚧 Being built in public, one piece at a time. See [Status](#status) for what
-> actually works today — nothing is claimed as done until it has been run.
-
 ---
 
 ## The problem
